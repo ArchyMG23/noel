@@ -27,14 +27,14 @@ interface GarlandBulb {
   delay: number;
 }
 
-// 30 falling snowflakes and hearts total (18 flakes + 12 hearts)
-const FALLING_PARTICLES: FallingParticle[] = Array.from({ length: 30 }, (_, i) => {
-  const isHeart = i % 5 === 0 || i % 5 === 3;
-  const leftPct = ((i * 37 + 9) % 94) + 3;
-  const size = isHeart ? 12 + (i % 4) * 3 : 10 + (i % 4) * 3;
-  const duration = 12 + (i % 7) * 2.1;
-  const delay = -((i * 1.9) % 16);
-  const opacity = isHeart ? 0.34 + (i % 3) * 0.08 : 0.3 + (i % 4) * 0.09;
+// 15 falling snowflakes and hearts total (9 flakes + 6 hearts) for lightweight mobile rendering
+const FALLING_PARTICLES: FallingParticle[] = Array.from({ length: 15 }, (_, i) => {
+  const isHeart = i % 5 === 1 || i % 5 === 4;
+  const leftPct = ((i * 29 + 7) % 90) + 5;
+  const size = isHeart ? 13 + (i % 3) * 3 : 11 + (i % 3) * 3;
+  const duration = 12 + (i % 6) * 2.2;
+  const delay = -((i * 2.1) % 15);
+  const opacity = isHeart ? 0.36 + (i % 3) * 0.08 : 0.32 + (i % 3) * 0.09;
   const color = isHeart
     ? i % 2 === 0
       ? '#D4AF37'
@@ -56,9 +56,9 @@ const FALLING_PARTICLES: FallingParticle[] = Array.from({ length: 30 }, (_, i) =
 // 30 rising hearts lasting 4 seconds on click
 const RISING_HEARTS: RisingHeart[] = Array.from({ length: 30 }, (_, i) => {
   const leftPct = ((i * 31 + 7) % 90) + 5;
-  const size = 18 + (i % 4) * 6;
+  const size = 18 + (i % 4) * 5;
   const delay = (i % 6) * 0.08;
-  const swayPx = (i % 2 === 0 ? 1 : -1) * (12 + (i % 4) * 8);
+  const swayPx = (i % 2 === 0 ? 1 : -1) * (12 + (i % 4) * 7);
   const colors = ['#D4AF37', '#FFF8EE', '#F06A82', '#E63950'];
 
   return {
@@ -90,14 +90,38 @@ export default function App() {
   const [burstActive, setBurstActive] = useState(false);
   const [photoMissing, setPhotoMissing] = useState(false);
   const timerRef = useRef<number | null>(null);
+  const scrollTimerRef = useRef<number | null>(null);
+  const messageRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     return () => {
       if (timerRef.current !== null) {
         window.clearTimeout(timerRef.current);
       }
+      if (scrollTimerRef.current !== null) {
+        window.clearTimeout(scrollTimerRef.current);
+      }
     };
   }, []);
+
+  useEffect(() => {
+    if (!revealed || burstKey === 0) return;
+
+    if (scrollTimerRef.current !== null) {
+      window.clearTimeout(scrollTimerRef.current);
+    }
+
+    // Small delay ensures Safari & WhatsApp WebView finish laying out the newly mounted block before smooth scrolling
+    scrollTimerRef.current = window.setTimeout(() => {
+      if (messageRef.current) {
+        messageRef.current.scrollIntoView({
+          behavior: 'smooth',
+          block: 'center',
+        });
+      }
+      scrollTimerRef.current = null;
+    }, 80);
+  }, [revealed, burstKey]);
 
   const handleOpenGift = () => {
     setRevealed(true);
@@ -115,8 +139,8 @@ export default function App() {
   };
 
   return (
-    <div className="relative min-h-screen w-full overflow-x-hidden bg-gradient-to-b from-[#3B0A14] to-[#7A0F22] text-[#FFF8EE]">
-      {/* Falling snowflakes & hearts background (max 30, behind content, non-blocking) */}
+    <div className="relative w-full min-h-[100dvh] overflow-x-hidden bg-gradient-to-b from-[#3B0A14] to-[#7A0F22] text-[#FFF8EE]">
+      {/* Falling snowflakes & hearts background (max 15, behind content, non-blocking) */}
       <div
         aria-hidden="true"
         className="fixed inset-0 z-0 overflow-hidden pointer-events-none select-none"
@@ -167,14 +191,12 @@ export default function App() {
         </div>
       )}
 
-      {/* Main centered single-column layout (max-width 480px, 20px side margins, 32px block gap) */}
-      <main className="relative z-10 mx-auto flex min-h-screen w-full max-w-[480px] flex-col items-center justify-center px-[20px] pt-[12px] pb-[48px] gap-[32px]">
+      {/* Main centered single-column layout (360–430px portrait priority, max-width 480px, safe-area-inset padding) */}
+      <main className="page-shell relative z-10 mx-auto flex w-full max-w-[480px] flex-col items-center justify-center gap-[32px]">
         {/* 1. CSS Garland: evergreen cord with gently twinkling red, gold, and green bulbs */}
         <header className="w-full pt-[4px]" aria-hidden="true">
           <div className="relative mx-auto w-full h-[54px]">
-            {/* Curved pine-green garland cord */}
             <div className="w-full h-[30px] rounded-b-[100%] border-b-[4px] border-[#14452F] shadow-[0_3px_8px_rgba(0,0,0,0.35)]" />
-            {/* Bulbs hanging along the arc */}
             <div className="absolute inset-x-[6px] top-[8px] flex items-start justify-between">
               {GARLAND_BULBS.map((bulb) => (
                 <div
@@ -193,23 +215,27 @@ export default function App() {
           </div>
         </header>
 
-        {/* 2. Title: "Joyeux Noël, mon amour", gold, 48px */}
+        {/* 2. Title: "Joyeux Noël, mon amour", gold, clamp(36px, 11vw, 48px), centered without clipping */}
         <h1
-          className="font-display text-center text-[48px] leading-[1.16] font-normal text-[#D4AF37] gold-title-glow"
+          className="font-display w-full px-1 text-center text-[clamp(36px,11vw,48px)] leading-[1.2] font-normal text-[#D4AF37] gold-title-glow"
           style={{ textWrap: 'balance' }}
         >
           Joyeux Noël, mon amour
         </h1>
 
-        {/* 3. Photo: width 100%, height auto (never cropped), rounded 24px, 4px gold border, soft gold glow */}
-        <div className="w-full">
+        {/* 3. Photo: width 100% max, max-height 65vh, object-contain (shown completely), rounded 24px, 4px gold border */}
+        <div className="flex w-full justify-center">
           {!photoMissing ? (
             <img
               src="/assets/aistudio/WhatsApp_Image_2026-12-18_at_08.50.56_6276d70d.jpeg"
               alt="Joyeux Noël, mon amour"
+              width={810}
+              height={1080}
+              loading="eager"
+              decoding="async"
               onError={() => setPhotoMissing(true)}
               referrerPolicy="no-referrer"
-              className="block w-full h-auto rounded-[24px] border-4 border-[#D4AF37] photo-gold-glow"
+              className="block h-auto w-auto max-w-full max-h-[65vh] object-contain rounded-[24px] border-4 border-[#D4AF37] photo-gold-glow"
             />
           ) : (
             <div className="flex w-full flex-col items-center justify-center gap-4 rounded-[24px] border-4 border-[#D4AF37] bg-gradient-to-b from-[#4d0d1a] to-[#310710] px-6 py-16 text-center photo-gold-glow">
@@ -240,18 +266,19 @@ export default function App() {
           Mon plus beau cadeau cette année, c’est toi. Merci pour ton sourire, ta patience et ton amour.
         </p>
 
-        {/* 5. Rounded green button with gold border */}
+        {/* 5. Full-width touch-friendly green button with gold border (min 56px, text 20px) */}
         <button
           type="button"
           onClick={handleOpenGift}
-          className="gift-button font-body inline-flex min-h-[54px] cursor-pointer items-center justify-center rounded-full px-8 py-3.5 text-[22px] font-semibold tracking-[0.01em] whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4AF37] focus-visible:ring-offset-2 focus-visible:ring-offset-[#590B1A]"
+          className="gift-button font-body inline-flex min-h-[56px] w-full cursor-pointer items-center justify-center rounded-full px-6 py-3.5 text-[20px] font-semibold tracking-[0.01em] whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4AF37] focus-visible:ring-offset-2 focus-visible:ring-offset-[#590B1A]"
         >
           Ouvre ton cadeau 🎁
         </button>
 
-        {/* 6. Revealed message fading in on click */}
+        {/* 6. Revealed message fading in on click with smooth scroll target */}
         {revealed && (
           <section
+            ref={messageRef}
             aria-live="polite"
             className="animate-message-reveal w-full border-y border-[#D4AF37]/40 py-5 text-center"
           >
